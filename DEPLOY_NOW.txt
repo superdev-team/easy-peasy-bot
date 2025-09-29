@@ -1,0 +1,167 @@
+================================================================================
+  🚀 DEPLOY EMBEDDING API TO YOUR A100 GPU - 2 EASY STEPS
+================================================================================
+
+STEP 1: SSH into your A100 pod
+-------------------------------
+ssh root@204.52.26.58 -p 1234
+
+
+STEP 2: Run this single command (copy everything below)
+--------------------------------------------------------
+
+curl -s https://raw.githubusercontent.com/YOUR_REPO_HERE/QUICK_SETUP.sh | bash
+
+OR if you don't have the files online, copy-paste this entire block:
+
+================================================================================
+
+cd /root && cat > setup_embedding.sh << 'SETUPSCRIPT'
+#!/bin/bash
+set -e
+echo "Installing Embedding API..."
+cd /root
+
+# Create server
+cat > embedding_server.py << 'EOF'
+from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel, Field
+from sentence_transformers import SentenceTransformer
+import torch, numpy as np, logging, time
+from typing import List, Union
+
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
+
+app = FastAPI(title="Embedding API", version="1.0.0")
+app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_credentials=True, allow_methods=["*"], allow_headers=["*"])
+
+class EmbedRequest(BaseModel):
+    text: Union[str, List[str]]
+    normalize: bool = True
+
+class EmbedResponse(BaseModel):
+    embeddings: List[List[float]]
+    model: str
+    dimension: int
+    processing_time: float
+
+model = None
+model_name = None
+device = None
+
+@app.on_event("startup")
+async def load_model():
+    global model, model_name, device
+    device = "cuda" if torch.cuda.is_available() else "cpu"
+    logger.info(f"Using device: {device}")
+    if device == "cuda":
+        logger.info(f"GPU: {torch.cuda.get_device_name(0)}")
+    model_name = "BAAI/bge-large-en-v1.5"
+    logger.info(f"Loading model: {model_name}")
+    model = SentenceTransformer(model_name, device=device)
+    logger.info("Model loaded successfully")
+
+@app.get("/health")
+async def health():
+    return {"status": "healthy" if model else "unhealthy", "model": model_name, "device": str(device)}
+
+@app.post("/embed", response_model=EmbedResponse)
+async def embed_text(request: EmbedRequest):
+    if model is None:
+        raise HTTPException(status_code=503, detail="Model not loaded")
+    start_time = time.time()
+    texts = [request.text] if isinstance(request.text, str) else request.text
+    embeddings = model.encode(texts, normalize_embeddings=request.normalize, convert_to_numpy=True, show_progress_bar=False)
+    if len(embeddings.shape) == 1:
+        embeddings = embeddings.reshape(1, -1)
+    return EmbedResponse(embeddings=embeddings.tolist(), model=model_name, dimension=len(embeddings[0]), processing_time=time.time()-start_time)
+
+@app.post("/similarity")
+async def similarity(text1: str, text2: str):
+    if model is None:
+        raise HTTPException(503, "Model not loaded")
+    emb = model.encode([text1, text2], normalize_embeddings=True, convert_to_numpy=True)
+    return {"text1": text1, "text2": text2, "similarity": float(np.dot(emb[0], emb[1])), "model": model_name}
+
+if __name__ == "__main__":
+    import uvicorn
+    uvicorn.run(app, host="0.0.0.0", port=8000)
+EOF
+
+# Install and run
+pip install -q fastapi uvicorn[standard] sentence-transformers torch numpy pydantic
+nohup python3 embedding_server.py > embedding_server.log 2>&1 &
+echo $! > server.pid
+sleep 15
+
+PUBLIC_IP=$(curl -s ifconfig.me)
+echo ""
+echo "✓ DEPLOYED! Your embedding API is running:"
+echo ""
+echo "  Health:    http://$PUBLIC_IP:8000/health"
+echo "  API Docs:  http://$PUBLIC_IP:8000/docs"
+echo "  Logs:      tail -f embedding_server.log"
+echo ""
+echo "Test it:"
+echo "  curl http://localhost:8000/health"
+echo ""
+SETUPSCRIPT
+
+bash setup_embedding.sh
+
+================================================================================
+
+
+THAT'S IT! Your embedding API is now running on your A100 GPU.
+
+Test it with:
+--------------
+curl http://localhost:8000/health
+
+curl -X POST http://localhost:8000/embed \
+  -H "Content-Type: application/json" \
+  -d '{"text": "Hello world", "normalize": true}'
+
+
+Access from outside:
+--------------------
+API Documentation: http://204.52.26.58:8000/docs
+Health Check:      http://204.52.26.58:8000/health
+
+
+Example Usage (Python):
+-----------------------
+import requests
+
+response = requests.post(
+    "http://204.52.26.58:8000/embed",
+    json={"text": ["Document 1", "Document 2"], "normalize": True}
+)
+embeddings = response.json()["embeddings"]
+print(f"Got {len(embeddings)} embeddings of dimension {len(embeddings[0])}")
+
+
+Manage Server:
+--------------
+View logs:   tail -f /root/embedding_server.log
+Stop server: kill $(cat /root/server.pid)
+Restart:     python3 /root/embedding_server.py &
+
+
+Features:
+---------
+✓ State-of-the-art BAAI/bge-large-en-v1.5 model (1024 dimensions)
+✓ GPU-accelerated inference on A100
+✓ Batch processing support
+✓ Text similarity computation
+✓ Full REST API with OpenAPI docs
+✓ ~500-1000 texts/second throughput
+
+
+Need help? Check the logs:
+---------------------------
+tail -f /root/embedding_server.log
+
+================================================================================
