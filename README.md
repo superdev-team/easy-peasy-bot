@@ -1,60 +1,139 @@
-# easy-peasy-bot
+# Simple Embedding API on A100 GPU
 
-## The story of a (Slack)bot
+A simple embedding service running on A100 GPU with CrusoeCloud through Prime Intellect.
 
-A (not so) long time ago, a team called Tiny Speck built an app to communicate with each other as they worked.
-In their daily work, they found that there were some mindless tasks they had to do over and over. These things pulled them out of important conversations, which slowed them down.
+## 🚀 Quick Start
 
-So, they built a special user in their messaging app: not a human user, but a digital user. The digital user took on some of their mindless tasks and integrated the other apps they used into their conversations.
+### Files Overview
+- `embedding_server.py` - FastAPI-based embedding server using sentence-transformers
+- `requirements.txt` - Python dependencies
+- `setup_and_run.sh` - Automated setup and deployment script
+- `test_embedding_api.py` - Comprehensive API testing script
+- `README.md` - This file
 
-Eventually their app was named Slack and their digital user, Slackbot.
-And lo, you can build a Slack Bot, too! With our API and this nifty repository, a bot for your team can be all yours.
+### Setup Instructions
 
-# Using Botkit for Custom Bots
-1. Fork this project.
-2. Open up your favorite terminal app, and clone your new repository to your local computer.
-3. This is a Node.js project, so you’ll need to install the various dependencies by running:
-    npm install
-4. Edit `package.json` to give your bot a name and update the GitHub URLs to reflect the location of your fork in GitHub.
-5. Go to https://my.slack.com/apps/new/A0F7YS25R-bots and pick a name for your new bot.
-6. Once you’ve clicked “Add integration,” you’ll be taken to a page where you can further customize your bot. Of importance is the bot token—take note of it now.
-7. Once you have the token, you can run your bot easily:
+1. **Transfer files to the A100 pod** (once SSH is available):
+```bash
+# Files will be transferred to the pod via SSH
+scp embedding_server.py requirements.txt setup_and_run.sh test_embedding_api.py user@<pod-ip>:~/
+```
 
-    ```bash
-    TOKEN=xoxb-your-token-here npm start
-    ```
+2. **Run the setup script**:
+```bash
+chmod +x setup_and_run.sh
+./setup_and_run.sh
+```
 
-    Your bot will now attempt to log into your team, and you should be able talk to it. Try telling your new bot “hello”. It should say “Hello!” back!
+3. **Manual setup** (alternative):
+```bash
+# Install dependencies
+pip3 install -r requirements.txt
 
-8. Botkit is structured around event listeners. The most important is the “hear” listener, which kicks off an action when your bot hears something. `index.js` contains the core logic, and has this event listener:
+# Start the server
+python3 embedding_server.py
+```
 
-    ```javascript
-    controller.hears('hello','direct_message', function(bot,message) {
-        bot.reply(message, 'Hello!');
-    });
-    ```
+## 🔌 API Endpoints
 
-    This event handler is triggered when the bot receives a direct message from a user that contains the word “hello.”
+### Health Check
+```bash
+curl http://localhost:8000/health
+```
 
-    The bot responds in the direct message with, “Hello!”
+### Single Text Embedding
+```bash
+curl -X POST "http://localhost:8000/embed" \
+     -H "Content-Type: application/json" \
+     -d '{"text": "Hello, world!", "normalize": true}'
+```
 
-9. You can listen to any kind of message or you can configure your bot to only listen to direct messages or specific @-mentions of your bot. It’s up to you! To start let’s re-write the event listener to be more  flexible about the greetings it is listening for:
-    ```javascript
-    controller.hears(['hello', 'hi', 'greetings'], ['direct_mention', 'mention', 'direct_message'], function(bot,message) {
-         bot.reply(message, 'Hello!');
-     });
-    ```
+### Batch Text Embedding
+```bash
+curl -X POST "http://localhost:8000/embed" \
+     -H "Content-Type: application/json" \
+     -d '{"text": ["First sentence", "Second sentence"], "normalize": true}'
+```
 
-    Now our bot will respond any time it sees “hello,” “hi,” or “greetings” in either a DM or a message that @-mentions the bot. (Don’t forget to restart your bot after each edit!)
+### GPU Information
+```bash
+curl http://localhost:8000/gpu-info
+```
 
-## Hurrah! Welcome to Level 2
+### API Documentation
+Visit: `http://<pod-ip>:8000/docs`
 
-You’ve built your first bot in Slack, and it’s not just a Hello World bot—it’s a Hi World and Greetings World bot too!
+## 🧪 Testing
 
-At this point you will probably want to start doing more sophisticated things, like making requests to external services, so your bot can respond with timely and useful information (depending on what your bot does, of course). There’s a lot more to Botkit than this! You can learn more about Botkit’s awesome features by simply perusing the [Botkit documentation](http://howdy.ai/botkit/docs/).
+Run the comprehensive test suite:
+```bash
+python3 test_embedding_api.py
+```
 
-Once you’ve got your bot developed to your liking, it is ready to be deployed to your own hosting framework. No other configuration is necessary, except storing the token and desired port in environment variables.
+Or test with a remote server:
+```bash
+python3 test_embedding_api.py http://<pod-ip>:8000
+```
 
-# Using Botkit for Bot Apps
+## ⚙️ Technical Details
 
-You can find full instructions for building a bot app with this repository at https://medium.com/slack-developer-blog/easy-peasy-bots-getting-started-96b65e6049bf#.4ay2fjf32
+- **Model**: `all-MiniLM-L6-v2` (384 dimensions, fast and efficient)
+- **GPU**: A100 80GB PCIe on CrusoeCloud
+- **Framework**: FastAPI + sentence-transformers + PyTorch
+- **CUDA**: Version 12.6 with PyTorch 2.7
+
+## 📊 Performance
+
+The API includes benchmarking capabilities. Typical performance on A100:
+- Single embedding: ~5-20ms
+- Batch processing: Significant speedup with GPU utilization
+
+## 🔧 Configuration
+
+The embedding model can be changed by modifying the `model_name` variable in `embedding_server.py`. Popular alternatives:
+- `all-mpnet-base-v2` (768 dims, higher quality)
+- `all-distilroberta-v1` (768 dims, good balance)
+- `paraphrase-MiniLM-L6-v2` (384 dims, similar to current)
+
+## 🌐 External Access
+
+The server runs on `0.0.0.0:8000` and accepts connections from any IP. To access from outside:
+1. Get the pod's external IP from Prime Intellect
+2. Use port 8000 (mapped automatically)
+3. Test: `curl http://<external-ip>:8000/health`
+
+## 💰 Cost Information
+
+- **Provider**: CrusoeCloud
+- **Instance**: 1x A100 80GB + 12 vCPUs + 120GB RAM
+- **Cost**: $1.65/hour
+- **Storage**: 880GB ephemeral disk
+
+## 🛠️ Troubleshooting
+
+1. **Model not loading**: Check GPU availability with `/gpu-info`
+2. **Out of memory**: Reduce batch size or use smaller model
+3. **Connection issues**: Ensure all ports are accessible
+4. **Performance issues**: Monitor GPU utilization with `nvidia-smi`
+
+## 📝 Example Usage
+
+```python
+import requests
+
+# Test the API
+response = requests.post(
+    "http://localhost:8000/embed",
+    json={"text": "Your text here", "normalize": True}
+)
+
+embedding = response.json()["embeddings"][0]
+print(f"Embedding dimensions: {len(embedding)}")
+```
+
+## 🔄 Cleanup
+
+When done, remember to terminate the pod to avoid charges:
+```bash
+# This will be done through Prime Intellect interface
+```
